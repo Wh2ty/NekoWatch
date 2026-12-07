@@ -1082,3 +1082,9 @@ body.modal-open { overflow: hidden; }
     grid-template-columns: 1fr;
   }
 }
+
+/* IOC enrichment result panel */
+.ioc-panel { margin: 14px 0; }
+.ioc-provider { border-top: 1px solid var(--border); padding: 9px 0; font-size: .9rem; }
+.ioc-provider > div:not(.row) { margin-top: 4px; overflow-wrap: anywhere; }
+.ioc-provider .row { margin-bottom: 5px; }

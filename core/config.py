@@ -50,6 +50,10 @@ class Settings(BaseSettings):
         description="SQLite database used as the analyzer's event store.",
     )
 
+    # --------------------------------------------------------- threat intel / IOC
+    virustotal_api_key: str = Field(default="", description="Optional VirusTotal API key for IP IOC enrichment.")
+    abuseipdb_api_key: str = Field(default="", description="Optional AbuseIPDB API key for IP IOC enrichment.")
+
     # -------------------------------------------------------------- ingestion
     tail_poll_interval: float = Field(default=0.25, gt=0.0, le=5.0)
     ingest_queue_size: int = Field(default=10_000, ge=100)

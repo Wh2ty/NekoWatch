@@ -158,7 +158,8 @@
         <span class="fold-meta">выборка для графиков и логов</span>
       </button>
       <div class="fold-actions">
-        <button type="button" class="sm" id="btn-rules-open" title="Конструктор правил корреляции">Изменение правил</button>
+        <button type="button" class="sm" id="btn-rules-open" title="Конструктор правил корреляции">Правила</button>
+        <button type="button" class="sm" id="btn-casebook-open">Расследования</button>
         <button type="button" class="primary" id="btn-apply">Применить</button>
         <button type="button" id="btn-reset">Сбросить</button>
       </div>
@@ -466,9 +467,43 @@
           </label>
           <div class="row" style="margin-top:10px;justify-content:flex-end">
             <button type="button" id="btn-rule-reset-form">Очистить форму</button>
+            <button type="button" id="btn-rule-simulate">Проверить на истории</button>
             <button type="submit" class="primary" id="btn-rule-save">Создать правило</button>
           </div>
         </form>
+        <div class="subcard" id="rule-simulation-result" hidden style="margin-top:12px"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Incident Casebook -->
+<div class="modal-backdrop" id="casebook-modal" hidden>
+  <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="casebook-title">
+    <header class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px">
+      <h2 id="casebook-title" style="margin:0">Incident Casebook · Расследования</h2>
+      <button type="button" class="sm" id="btn-casebook-close">Закрыть</button>
+    </header>
+    <p class="muted">Объединяйте события в инциденты, фиксируйте комментарии и отслеживайте ход расследования.
+      Выбранные в таблице события будут прикреплены при создании карточки.</p>
+    <div class="rules-layout">
+      <div class="subcard" style="flex:1;min-width:0">
+        <h3>Карточки инцидентов</h3>
+        <div id="casebook-list" class="scroll" style="max-height:420px">Загрузка…</div>
+      </div>
+      <div class="subcard" style="flex:1;min-width:0">
+        <h3>Новое расследование</h3>
+        <form id="casebook-form" class="register-form">
+          <label>Название<input id="case-title" required maxlength="180" placeholder="Подозрительная активность на сервере"></label>
+          <label>Описание<textarea id="case-description" rows="3" maxlength="5000" placeholder="Что произошло и что нужно проверить"></textarea></label>
+          <div class="row" style="gap:8px">
+            <label style="flex:1">Критичность<select id="case-severity"><option value="low">Низкая</option><option value="medium" selected>Средняя</option><option value="high">Высокая</option><option value="critical">Критическая</option></select></label>
+            <label style="flex:1">Аналитик<input id="case-analyst" maxlength="128" placeholder="Имя аналитика"></label>
+          </div>
+          <p class="muted" id="case-selected-count">Будет прикреплено событий: 0</p>
+          <button type="submit" class="primary">Создать расследование</button>
+        </form>
+        <div id="casebook-detail" style="margin-top:14px"></div>
       </div>
     </div>
   </div>

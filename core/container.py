@@ -17,8 +17,10 @@ from repositories.status_repo import StatusRepository
 from services.analytics import AnalyticsService
 from services.api_ingest import ApiIngestService
 from services.correlation import CorrelationService
+from services.casebook import CasebookService
 from services.export import ExportService
 from services.ingestion import IngestionService
+from services.ioc import IOCEnrichmentService
 from services.live import LiveHub
 from services.query import LogQueryService
 from services.rule_engine import RuleEngine
@@ -45,6 +47,8 @@ class ServiceContainer:
     generator: WazuhGenerator
     status: StatusMonitorService
     rules: RuleEngine
+    casebook: CasebookService
+    ioc: IOCEnrichmentService
 
     @classmethod
     async def create(cls, settings: Settings | None = None) -> "ServiceContainer":
@@ -89,6 +93,8 @@ class ServiceContainer:
             generator=generator,
             status=status,
             rules=rules,
+            casebook=CasebookService(repository.database),
+            ioc=IOCEnrichmentService(resolved),
         )
 
         await rules.start()

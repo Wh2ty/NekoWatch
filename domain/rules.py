@@ -188,3 +188,13 @@ class RuleHitOut(BaseModel):
     message: str
     sample_seqs: list[int] = Field(default_factory=list)
     fired_at: datetime
+
+
+class RuleSimulationResponse(BaseModel):
+    """Read-only result of replaying a rule over stored alerts."""
+    scanned: int
+    matched: int
+    potential_fires: int
+    groups_triggered: int
+    sample_events: list[dict[str, object]] = Field(default_factory=list)
+    truncated: bool = False

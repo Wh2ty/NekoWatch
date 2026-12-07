@@ -136,3 +136,36 @@ py -3 -m pytest
 1. [docs/COMMISSION.md](docs/COMMISSION.md) — план показа, типичные вопросы  
 2. [docs/UI_GUIDE.md](docs/UI_GUIDE.md) — все элементы интерфейса и метрики  
 3. [docs/PRESENTATION.md](docs/PRESENTATION.md) — текст на ~8 минут + глоссарий  
+4. [docs/FEATURES_ADDED.md](docs/FEATURES_ADDED.md) — подробное описание Rule Simulator и Incident Casebook  
+
+## Новые возможности: симулятор правил и Incident Casebook
+
+### Rule Simulator — проверка правила на истории
+
+В окне **Правила** заполните условие и нажмите **«Проверить на истории»**.
+Симулятор без сохранения правила повторно проверит до 10 000 ранее принятых
+событий и покажет число совпадений, потенциальных срабатываний с учётом окна,
+порога и cooldown, а также примеры событий. Проверка не меняет правила и не
+создаёт уведомления. Если в базе больше 10 000 событий, результат помечается
+как усечённый.
+
+API: `POST /api/v1/rules/simulate`.
+
+### Incident Casebook — расследования
+
+Кнопка **«Расследования»** открывает журнал инцидентов. Можно создать карточку,
+указать критичность и аналитика, автоматически прикрепить выбранные строки
+таблицы логов, добавлять и удалять события по `seq`, менять статус
+(открыт / в работе / закрыт) и вести хронологию комментариев. Карточки и связи
+событий сохраняются в SQLite и переживают перезапуск приложения.
+
+API: `GET/POST /api/v1/incidents`, `GET/PATCH /api/v1/incidents/{id}`,
+`POST/DELETE /api/v1/incidents/{id}/alerts`,
+`POST /api/v1/incidents/{id}/comments`.
+
+
+### IOC Enrichment — IP reputation lookup
+
+Проверка публичных IP из карточки события через VirusTotal и AbuseIPDB.
+Настройте `NEKOWATCH_VIRUSTOTAL_API_KEY` и/или `NEKOWATCH_ABUSEIPDB_API_KEY` в `.env`.
+Частные и зарезервированные IP не отправляются внешним сервисам. Подробности — в `docs/FEATURES_ADDED.md`.

@@ -287,3 +287,57 @@ class CorrelationRule(Base):
     last_fired_at: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     created_at: Mapped[str] = mapped_column(String(64), nullable=False)
     updated_at: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class CasebookIncident(Base):
+    """Analyst-owned investigation case grouping related alerts."""
+
+    __tablename__ = "casebook_incidents"
+    __table_args__ = (
+        Index("idx_casebook_status_updated", "status", "updated_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="open")
+    severity: Mapped[str] = mapped_column(String(16), nullable=False, default="medium")
+    analyst: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[str] = mapped_column(String(64), nullable=False)
+    updated_at: Mapped[str] = mapped_column(String(64), nullable=False)
+    closed_at: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+
+
+class CasebookIncidentAlert(Base):
+    """Link between an investigation and an existing stored alert."""
+
+    __tablename__ = "casebook_incident_alerts"
+    __table_args__ = (
+        UniqueConstraint("incident_id", "seq", name="uq_casebook_incident_alert"),
+        Index("idx_casebook_alert_seq", "seq"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    incident_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("casebook_incidents.id", ondelete="CASCADE"), nullable=False
+    )
+    seq: Mapped[int] = mapped_column(
+        Integer, ForeignKey("alerts.seq", ondelete="CASCADE"), nullable=False
+    )
+    added_at: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class CasebookActivity(Base):
+    """Append-only comments and status changes in an investigation timeline."""
+
+    __tablename__ = "casebook_activity"
+    __table_args__ = (Index("idx_casebook_activity_incident", "incident_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    incident_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("casebook_incidents.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(24), nullable=False, default="comment")
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    analyst: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[str] = mapped_column(String(64), nullable=False)

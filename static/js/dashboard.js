@@ -482,6 +482,18 @@ async function openDrawer(seq) {
       ${r.amount ? `<dt>Сумма</dt><dd>${fmt(r.amount)} ${esc(r.currency)} → ${esc(r.recipient)}</dd>` : ""}
       ${r.country ? `<dt>Гео</dt><dd>${esc(r.country)} (было ${esc(r.prev_country)})</dd>` : ""}
     </dl>
+    <section class="subcard ioc-panel">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <h3 style="margin:0">IOC Enrichment · Репутация IP</h3>
+        <span class="muted">Threat Intelligence</span>
+      </div>
+      <p class="muted" style="margin:6px 0 10px">Проверка публичного IP через подключённые Threat Intelligence сервисы. Публичный IP будет передан настроенным провайдерам; частные адреса не отправляются.</p>
+      <div class="row" style="margin-bottom:8px">
+        ${r.src_ip ? `<button type="button" class="sm" data-ioc-ip="${esc(r.src_ip)}">Проверить источник ${esc(r.src_ip)}</button>` : ""}
+        ${r.dst_ip ? `<button type="button" class="sm" data-ioc-ip="${esc(r.dst_ip)}">Проверить назначение ${esc(r.dst_ip)}</button>` : ""}
+      </div>
+      <div id="ioc-result" class="muted">Выберите IP для проверки репутации.</div>
+    </section>
     <h2>Документ ECS</h2>
     <pre>${esc(JSON.stringify(detail.ecs, null, 2))}</pre>
     <h2>Исходный алерт Wazuh</h2>
@@ -490,12 +502,51 @@ async function openDrawer(seq) {
   $("drawer").classList.add("open");
   $("backdrop").classList.add("open");
   $("drawer-close").onclick = closeDrawer;
+  $("drawer").querySelectorAll("[data-ioc-ip]").forEach((btn) => {
+    btn.onclick = async () => {
+      const ip = btn.dataset.iocIp;
+      const result = $("ioc-result");
+      result.innerHTML = `<span class="muted">Проверяю ${esc(ip)}…</span>`;
+      btn.disabled = true;
+      try {
+        const response = await fetch(`${API}/ioc/enrich`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ip }),
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.detail || `${response.status}`);
+        result.innerHTML = renderIOCResult(body);
+      } catch (error) {
+        result.innerHTML = `<span class="badge critical">Ошибка</span> ${esc(error.message)}`;
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  });
   $("drawer").querySelectorAll("[data-one]").forEach((btn) => {
     btn.onclick = async () => {
       await triage([seq], btn.dataset.one);
       closeDrawer();
     };
   });
+}
+
+function renderIOCResult(data) {
+  const riskLabels = { high: "Высокий риск", medium: "Средний риск", low: "Низкий риск", unknown: "Недостаточно данных" };
+  const riskClass = { high: "critical", medium: "high", low: "low", unknown: "medium" };
+  const providerLabels = { ok: "Проверено", no_data: "Нет данных", not_configured: "Не настроен", error: "Ошибка" };
+  const providers = (data.providers || []).map((provider) => {
+    const details = provider.details || {};
+    const fields = Object.entries(details).map(([key, value]) => {
+      if (value === null || value === undefined || value === "") return "";
+      const label = key.replaceAll("_", " ");
+      return `<div><span class="muted">${esc(label)}:</span> ${esc(typeof value === "object" ? JSON.stringify(value) : value)}</div>`;
+    }).join("");
+    return `<div class="ioc-provider"><div class="row" style="justify-content:space-between"><strong>${esc(provider.provider)}</strong><span class="badge ${provider.status === "ok" ? "low" : provider.status === "error" ? "critical" : "medium"}">${esc(providerLabels[provider.status] || provider.status)}</span></div>${fields || `<p class="muted">Нет подробных данных.</p>`}</div>`;
+  }).join("");
+  const scopeText = data.scope === "non_public" ? "Непубличный адрес — внешняя проверка не выполнялась." : "Публичный IP";
+  return `<div class="row" style="align-items:center;margin:8px 0"><strong class="mono">${esc(data.ip)}</strong><span class="badge ${riskClass[data.risk] || "medium"}">${esc(riskLabels[data.risk] || data.risk)}</span>${data.cached ? `<span class="muted">из кэша</span>` : ""}</div><p>${esc(data.summary)}</p><p class="muted">${esc(scopeText)}</p>${providers || ""}`;
 }
 
 function closeDrawer() {
@@ -1364,6 +1415,144 @@ if ($("rules-form")) {
     }
   };
 }
+
+
+/* ----------------------------------------------- rule history simulator */
+if ($("btn-rule-simulate")) {
+  $("btn-rule-simulate").onclick = async () => {
+    const payload = {
+      name: $("rule-name").value.trim() || "Тестовое правило",
+      description: $("rule-description").value.trim() || null,
+      enabled: $("rule-enabled").checked,
+      field: $("rule-field").value,
+      operator: $("rule-operator").value,
+      value: $("rule-value").value.trim(),
+      window_seconds: Number($("rule-window").value || 60),
+      threshold: Number($("rule-threshold").value || 5),
+      cooldown_seconds: Number($("rule-cooldown").value || 60),
+      group_by: $("rule-group-by").value,
+      severity: $("rule-severity").value,
+    };
+    if (!payload.value) return toast("Укажите значение условия для проверки");
+    const box = $("rule-simulation-result");
+    box.hidden = false;
+    box.textContent = "Проверяем исторические события…";
+    try {
+      const res = await fetch(`${API}/rules/simulate`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || res.statusText);
+      box.innerHTML = `<h3>Результат симуляции</h3>
+        <div class="grid c2">
+          <div><b>${fmt(data.scanned)}</b><div class="muted">проверено событий</div></div>
+          <div><b>${fmt(data.matched)}</b><div class="muted">совпало с условием</div></div>
+          <div><b>${fmt(data.potential_fires)}</b><div class="muted">потенциальных срабатываний</div></div>
+          <div><b>${fmt(data.groups_triggered)}</b><div class="muted">групп срабатывания</div></div>
+        </div>
+        ${data.truncated ? '<p class="muted">Проверены первые 10 000 событий. Для полного анализа сузьте выборку.</p>' : ''}
+        <div class="scroll" style="max-height:180px;margin-top:8px"><table><thead><tr><th>Seq</th><th>Время</th><th>IP</th><th>Пользователь</th><th>Событие</th></tr></thead><tbody>
+        ${(data.sample_events || []).map(x => `<tr><td>${x.seq}</td><td>${stamp(x.timestamp)}</td><td>${esc(x.src_ip || '—')}</td><td>${esc(x.user_name || '—')}</td><td>${esc(x.message || '—')}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Совпадений нет</td></tr>'}
+        </tbody></table></div>`;
+    } catch (err) {
+      box.textContent = `Ошибка симуляции: ${String(err.message || err)}`;
+    }
+  };
+}
+
+/* ------------------------------------------------ incident casebook */
+let activeCaseId = null;
+const CASE_STATUS_LABEL = { open: "Открыт", in_progress: "В работе", closed: "Закрыт" };
+const CASE_SEVERITY_LABEL = { low: "Низкая", medium: "Средняя", high: "Высокая", critical: "Критическая" };
+async function casebookRequest(path, options = {}) {
+  const res = await fetch(`${API}/incidents${path}`, {
+    ...options,
+    headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) },
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail || `${res.status} ${res.statusText}`);
+  }
+  return res.status === 204 ? null : res.json();
+}
+function openCasebook() {
+  $("casebook-modal").hidden = false;
+  document.body.classList.add("modal-open");
+  $("case-selected-count").textContent = `Будет прикреплено событий: ${state.selected.size}`;
+  loadCasebook();
+}
+function closeCasebook() {
+  $("casebook-modal").hidden = true;
+  document.body.classList.remove("modal-open");
+}
+async function loadCasebook() {
+  const root = $("casebook-list");
+  root.textContent = "Загрузка…";
+  try {
+    const items = await casebookRequest("");
+    root.innerHTML = items.length ? items.map(item => `
+      <button type="button" class="casebook-item" data-case-id="${item.id}" style="display:block;width:100%;text-align:left;margin:5px 0;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text)">
+        <b>#${item.id} · ${esc(item.title)}</b><div class="muted">${CASE_STATUS_LABEL[item.status] || esc(item.status)} · ${CASE_SEVERITY_LABEL[item.severity] || esc(item.severity)} · событий: ${item.alert_count}</div>
+      </button>`).join("") : '<p class="muted">Расследований пока нет.</p>';
+    root.querySelectorAll("[data-case-id]").forEach(btn => btn.onclick = () => showCasebookDetail(Number(btn.dataset.caseId)));
+  } catch (err) { root.textContent = `Ошибка: ${String(err.message || err)}`; }
+}
+async function showCasebookDetail(id) {
+  activeCaseId = id;
+  const root = $("casebook-detail");
+  root.textContent = "Загрузка карточки…";
+  try {
+    const item = await casebookRequest(`/${id}`);
+    root.innerHTML = `<hr><h3>#${item.id} · ${esc(item.title)}</h3>
+      <p class="muted">${esc(item.description || 'Без описания')} · ${CASE_SEVERITY_LABEL[item.severity] || esc(item.severity)} · ${item.alert_count} событий</p>
+      <label class="muted">Статус <select id="case-status"><option value="open">Открыт</option><option value="in_progress">В работе</option><option value="closed">Закрыт</option></select></label>
+      <div class="row" style="gap:6px;margin:8px 0"><input id="case-add-seq" type="number" min="1" placeholder="Seq события" style="max-width:140px"><button type="button" id="case-add-alert">Добавить событие</button></div>
+      <h4>Связанные события</h4>
+      <div class="scroll" style="max-height:160px"><table><thead><tr><th>Seq</th><th>Время</th><th>IP</th><th>Событие</th><th></th></tr></thead><tbody>
+      ${(item.alerts || []).map(a => `<tr><td>${a.seq}</td><td>${stamp(a.timestamp)}</td><td>${esc(a.src_ip || '—')}</td><td>${esc(a.rule_description || a.message || '—')}</td><td><button type="button" class="sm case-remove-alert" data-seq="${a.seq}">×</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty">Нет связанных событий</td></tr>'}
+      </tbody></table></div>
+      <h4>Хронология и комментарии</h4>
+      <div class="scroll" style="max-height:130px">${(item.activity || []).map(a => `<p><b>${esc(a.kind)}</b> · ${stamp(a.created_at)}<br>${esc(a.body)} <span class="muted">${esc(a.analyst || '')}</span></p>`).join('') || '<p class="muted">Записей пока нет</p>'}</div>
+      <form id="case-comment-form" class="register-form"><label>Комментарий<textarea id="case-comment" rows="2" maxlength="4000" required placeholder="Результат проверки, гипотеза, принятые меры"></textarea></label><button type="submit">Добавить в хронологию</button></form>`;
+    $("case-status").value = item.status;
+    $("case-status").onchange = async () => {
+      try { await casebookRequest(`/${id}`, { method: "PATCH", body: JSON.stringify({ status: $("case-status").value }) }); await showCasebookDetail(id); await loadCasebook(); }
+      catch (err) { toast(`Ошибка статуса: ${err.message}`); }
+    };
+    $("case-add-alert").onclick = async () => {
+      const seq = Number($("case-add-seq").value);
+      if (!seq) return toast("Укажите seq события");
+      try { await casebookRequest(`/${id}/alerts`, { method: "POST", body: JSON.stringify({ seq }) }); await showCasebookDetail(id); await loadCasebook(); }
+      catch (err) { toast(`Не удалось добавить событие: ${err.message}`); }
+    };
+    root.querySelectorAll(".case-remove-alert").forEach(btn => btn.onclick = async () => {
+      try { await casebookRequest(`/${id}/alerts/${btn.dataset.seq}`, { method: "DELETE" }); await showCasebookDetail(id); await loadCasebook(); }
+      catch (err) { toast(err.message); }
+    });
+    $("case-comment-form").onsubmit = async e => {
+      e.preventDefault();
+      try { await casebookRequest(`/${id}/comments`, { method: "POST", body: JSON.stringify({ body: $("case-comment").value, analyst: $("case-analyst").value || null }) }); await showCasebookDetail(id); }
+      catch (err) { toast(`Ошибка комментария: ${err.message}`); }
+    };
+  } catch (err) { root.textContent = `Ошибка: ${String(err.message || err)}`; }
+}
+if ($("btn-casebook-open")) $("btn-casebook-open").onclick = openCasebook;
+if ($("btn-casebook-close")) $("btn-casebook-close").onclick = closeCasebook;
+if ($("casebook-modal")) $("casebook-modal").addEventListener("click", e => { if (e.target === $("casebook-modal")) closeCasebook(); });
+if ($("casebook-form")) $("casebook-form").onsubmit = async e => {
+  e.preventDefault();
+  const payload = { title: $("case-title").value.trim(), description: $("case-description").value.trim() || null,
+    severity: $("case-severity").value, analyst: $("case-analyst").value.trim() || null,
+    alert_seqs: Array.from(state.selected).map(Number) };
+  try {
+    const item = await casebookRequest("", { method: "POST", body: JSON.stringify(payload) });
+    state.selected.clear();
+    $("casebook-form").reset();
+    toast(`Расследование #${item.id} создано`);
+    await loadCasebook(); await showCasebookDetail(item.id);
+  } catch (err) { toast(`Ошибка создания: ${String(err.message || err)}`); }
+};
 
 refresh();
 refreshStatusBoard();

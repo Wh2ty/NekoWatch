@@ -27,7 +27,7 @@ from fastapi.staticfiles import StaticFiles
 
 from core.config import Settings, get_settings
 from core.container import ServiceContainer
-from routers import analytics, correlation, export, ingest, logener, logs, pages, rules
+from routers import analytics, correlation, export, ingest, logener, logs, pages, rules, casebook, ioc
 from routers import status as status_router
 from routers import stream, system, triage
 
@@ -100,7 +100,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description=(
             "SOC log analyzer for Wazuh-format alert streams: live file/API "
             "ingestion, HTTP push import, filtered search, ATT&CK enrichment, "
-            "analytics, correlation, triage and streaming export."
+            "analytics, correlation, triage, IOC enrichment and streaming export."
         ),
         lifespan=lifespan,
     )
@@ -126,6 +126,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         pages,
         status_router,
         rules,
+        casebook,
+        ioc,
     ):
         app.include_router(module.router)
 

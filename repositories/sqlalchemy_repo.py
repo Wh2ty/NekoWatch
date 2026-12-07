@@ -20,6 +20,9 @@ from core import mitre as mitre_module
 from db.models import (
     Alert,
     AlertMitre,
+    CasebookActivity,
+    CasebookIncident,
+    CasebookIncidentAlert,
     CorrelationIncident,
     CorrelationRule,
     IngestState,
@@ -101,6 +104,9 @@ class SqlAlchemyLogRepository(SqlAlchemyAggregatesMixin):
         async with self._write_lock:
             async with self._db.session() as session:
                 ordered = (
+                    ("casebook_activity", CasebookActivity),
+                    ("casebook_incident_alerts", CasebookIncidentAlert),
+                    ("casebook_incidents", CasebookIncident),
                     ("status_notifications", StatusNotification),
                     ("triage_events", TriageEventRow),
                     ("alert_mitre", AlertMitre),

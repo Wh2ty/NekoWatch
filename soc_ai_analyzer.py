@@ -24,8 +24,9 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 
 logger = logging.getLogger("nekowatch.soc_ai")
 
-DEFAULT_MODEL = "GigaChat-Pro"
-FALLBACK_MODEL = "GigaChat-Max"
+DEFAULT_MODEL = "GigaChat-2-Pro"
+FALLBACK_MODEL = "GigaChat-2-Max"
+DEFAULT_BASE_URL = "https://api.giga.chat/v1"
 DEFAULT_TIMEOUT = 90.0
 MAX_EVENTS_PER_REQUEST = 50
 _PROJECT_ROOT = Path(__file__).resolve().parent
@@ -356,15 +357,23 @@ def _build_client(
         ) from exc
 
     credentials, scope = _load_credentials()
-    # GigaChat corporate endpoints often sit behind a private CA; default off
-    # unless GIGACHAT_VERIFY_SSL_CERTS is explicitly enabled.
-    verify_raw = (os.getenv("GIGACHAT_VERIFY_SSL_CERTS") or "false").strip().lower()
+    # TLS certificate verification must stay enabled. For environments using
+    # the Russian Trusted Root CA, provide its PEM/CRT bundle via
+    # GIGACHAT_CA_BUNDLE_FILE instead of disabling verification.
+    verify_raw = (os.getenv("GIGACHAT_VERIFY_SSL_CERTS") or "true").strip().lower()
+    if verify_raw not in {"1", "true", "yes", "on", "0", "false", "no", "off"}:
+        raise SocAIConfigError(
+            "GIGACHAT_VERIFY_SSL_CERTS must be true or false. Keep it true "
+            "unless you are performing isolated local diagnostics."
+        )
     verify_ssl = verify_raw in {"1", "true", "yes", "on"}
+    base_url = (os.getenv("GIGACHAT_BASE_URL") or DEFAULT_BASE_URL).strip().rstrip("/")
     return GigaChat(
         credentials=credentials,
         scope=scope,
         model=model,
         timeout=timeout,
+        base_url=base_url,
         verify_ssl_certs=verify_ssl,
         ca_bundle_file=os.getenv("GIGACHAT_CA_BUNDLE_FILE") or None,
     )
@@ -502,8 +511,9 @@ def _map_transport_error(exc: BaseException) -> SocAIError:
     msg = str(exc)
     if "CERTIFICATE_VERIFY_FAILED" in msg or "SSLCertVerificationError" in type(exc).__name__:
         return SocAIConfigError(
-            "GigaChat SSL verification failed. Set GIGACHAT_VERIFY_SSL_CERTS=false "
-            "or provide GIGACHAT_CA_BUNDLE_FILE. Detail: "
+            "GigaChat TLS certificate verification failed. Keep "
+            "GIGACHAT_VERIFY_SSL_CERTS=true and install the required root CA, "
+            "or set GIGACHAT_CA_BUNDLE_FILE to its PEM/CRT bundle. Detail: "
             f"{exc}"
         )
     if isinstance(exc, ResponseError):
@@ -520,7 +530,7 @@ def _map_transport_error(exc: BaseException) -> SocAIError:
 async def analyze_security_events(
     events: list[dict],
     *,
-    model: str = DEFAULT_MODEL,
+    model: str | None = None,
     timeout: float = DEFAULT_TIMEOUT,
     use_max_fallback: bool = True,
 ) -> SOCAnalysisResponse:
@@ -530,6 +540,11 @@ async def analyze_security_events(
     ``correlation_analysis`` and ``infrastructure_recommendations``.
     """
     from gigachat.models import Chat, Messages, MessagesRole
+
+    _hydrate_env_from_dotenv()
+    model = (model or os.getenv("GIGACHAT_MODEL") or DEFAULT_MODEL).strip()
+    if not model:
+        model = DEFAULT_MODEL
 
     normalized = _normalize_events(events)
     user_payload = _events_as_prompt_payload(normalized)
